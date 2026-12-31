@@ -1,0 +1,31 @@
+model_limits:
+  - Message-level simulation, not a deployment. Latency is lognormal (mean 100 ms, sd 50 ms), egress 1 Gbit/s.
+  - Ed25519 verification cost is measured once on the compute node and charged to the receiver of each message.
+  - Certificates of sbac, ahl and to2pc travel as certificate-level events; mad exchanges every committee message.
+  - PBFT here is a two-phase locked protocol with view change; Jolteon and the PBFT fast path are not modelled.
+  - Rule R4 (redraw of a committee) is not exercised by qsim.
+claims:
+  C1:
+    text: With all shield rules on, no run has an S1, S2 or S3 violation and no reservation is stuck.
+    check: S1 = S2 = S3neg = S3diff = stuck = 0 in every "*/shield" run of gate16 and gate64.
+    refuted_by: one violating run.
+  C2:
+    text: Removing a rule under the attack aimed at it produces a real violation.
+    check: at least one violating run for R1, R2, R3, R5, lock, late, carry ("*/removed").
+    note: R5state/removed tests the literal reading of R5 (state before the block instead of after it).
+  C3:
+    text: Releasing a lock on a local timeout (to2pc) can double spend when the decision is delayed.
+    check: S3neg > 0 in to2pc/delay or to2pc/stall, and 0 for mad, sbac and ahl.
+  C4:
+    text: mad bounds the time a lock is held when one shard is slow, compared with sbac.
+    check: 95% interval of lock_p95 (mad - sbac) below 0 in the stall scenario.
+    expected_cost: more messages per transaction and more aborts than sbac. Must be reported next to C4.
+  C5:
+    text: In benign, silent, hot and delay scenarios mad is NOT expected to beat sbac.
+    check: report throughput, latency, lock time, abort rate and messages for all four protocols.
+  C6:
+    text: The locked decision protocol with the late-vote guard has no violation with 3 and 4 views.
+    check: mcheck reports complete = true and violation = "" for the full variant.
+decision_rule: >
+  If C4 fails, or holds only together with a clearly higher abort rate, the commit protocol is not
+  presented as an improvement over certificate-exchange commit, and the paper is recentred on the shield.

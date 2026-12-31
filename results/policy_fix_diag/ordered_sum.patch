@@ -1,0 +1,18 @@
+--- code/cmd/qsim/place.go	2026-12-31 00:30:16
++++ codedet/cmd/qsim/place.go	2026-12-31 03:13:50
+@@ -134,8 +134,13 @@
+ 	v.now = map[int32]float64{}
+ 	for a, m := range v.nb {
+ 		w := 0.0
+-		for b, x := range m {
+-			x *= v.keep
++		ks := make([]int32, 0, len(m)) // in ascending order: the last bits of the sum depend on the order
++		for b := range m {
++			ks = append(ks, b)
++		}
++		sort.Slice(ks, func(i, j int) bool { return ks[i] < ks[j] })
++		for _, b := range ks {
++			x := m[b] * v.keep
+ 			if x < 0.05 {
+ 				delete(m, b)
+ 				continue

@@ -1,0 +1,19 @@
+campaign: {script: code/run_proto_r7.sh, seeds: 901-910, shards: 2, n: 7, rate: 30, load_s: 35, drain_s: 40}
+configurations:
+  idle:         {proto: PBFT, silent: 2 of 14}
+  switch-off:   {proto: Jolteon, controller: one switch per shard every 5 s, silent: 2 of 14, r7: off}
+  switch-all:   the same with R7, rotation timeouts and measured delays
+  defy-all:     {proto: PBFT, controller: as above, byzantine: 2 of 14; they propose switches to Jolteon in every PBFT turn, lose their turns in Jolteon and leave the switch back out}
+  defy-filter:  the same, but only proposers evaluate the rules
+  lag-all:      {as switch-all, silent: 1 of 14, one honest validator per shard receives every consensus message 3 s late}
+  jolteon-off:  {proto: Jolteon, no controller, no faults, r7: off}
+  jolteon-all:  the same with the mechanisms
+  slow-*:       {delays times 10, load 15 tx/s for 60 s, drain 200 s, proto: Jolteon, no controller, silent: 2 of 14, r7: off | fixed | all}, seeds 901-905
+criteria:
+  N1: no run except defy-filter violates agreement, conservation, or atomicity, or ends with an open transaction, reservation or migration.
+  N2: in every run all honest validators of a shard hold the same failure count, hold and stated delay at every height (r7_split = 0).
+  N3: with the rule in block validity no ledger block breaks R7 (r7_broken = 0) in any run; with the rule at the proposer some do in defy-filter.
+  N4: switch-all minus switch-off, share of transactions committed within 30 s, paired by seed: 95% bootstrap interval above 0.
+  N5: jolteon-all against jolteon-off, median latency inside a shard: mean relative difference within 5%.
+reported_without_margin: [slow-*, idle against switch-all, time until the first return to PBFT, cross-shard share]
+seeds_with_bad_draws: a seed that puts 3 or more Byzantine validators into a shard cannot occur with 2 of 14.

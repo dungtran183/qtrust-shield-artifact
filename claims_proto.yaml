@@ -1,0 +1,20 @@
+system:
+  - qnode, one operating-system process per validator, Ed25519 signatures, gob over TCP on one machine (loopback).
+  - Propagation delay is injected at the sender, lognormal with mean 100 ms and standard deviation 50 ms.
+  - PBFT, Jolteon, the stop-block handover (R1, R2), migration with R5, rule V, MAD-RAPID. No epochs or draws, so R4 is not
+    exercised. R3 is trivial because no membership command exists. Clients are honest.
+claims:
+  N1:
+    text: With the shield in block validity no networked run violates safety.
+    check: S1 = S3_exec = dup_resident = one_sided = 0, conserved, no fatal error, in every run with shield = full.
+    refuted_by: one such run.
+  N2:
+    text: Without the rules, or with the rules at the proposer only, a hostile controller breaks S3 on the network as in the simulator.
+    check: at least one violating run each for hostile-none and hostile-filter.
+  N3:
+    text: The simulator predicts the prototype for the same parameters.
+    check: median local latency within 15 percent and median cross-shard latency within 20 percent, per configuration, mean over seeds.
+    refuted_by: any configuration outside; report it.
+  N4:
+    text: The check of a migration command costs less than one Ed25519 verification.
+    check: mean time per R5 check, measured in the validators, below 38.6 us.

@@ -1,0 +1,8 @@
+claims:
+  N1: with shield = full, S1 = S3_exec = dup_resident = one_sided = diff_decision = 0, conserved, no fatal error, in every run.
+  N2: at least one violating run each for hostile-none and hostile-filter.
+  N3: median latency inside a shard within 15 percent and across shards within 20 percent of the simulator, mean over seeds, per
+    configuration. Deviations outside are reported.
+  N5: with shield = full, nothing is open 40 s after the last arrival (held_end = refs_end = frozen_end = open_end = transit_end = 0).
+    Every run that misses this is reported with its count. The deadline is finite, so a miss is a slow or a stuck transaction.
+decision_rule: If N1 fails, the cause is found before any number is used. If N5 fails, the text gives the number of runs.

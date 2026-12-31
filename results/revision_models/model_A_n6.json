@@ -1,0 +1,33 @@
+[
+ {
+  "states": 221616,
+  "transitions": 1659672,
+  "violation": null,
+  "truncated": false,
+  "n": 6,
+  "k": 2,
+  "epochs": 2,
+  "shield": "full",
+  "sec": 1.5435559749603271
+ },
+ {
+  "states": 75660,
+  "transitions": 594791,
+  "violation": "(1, (('TEE', None, 1, 2, 2, 1, 3), ('PBFT', None, 5, 0, 0, 1, 0)))",
+  "n": 6,
+  "k": 2,
+  "epochs": 2,
+  "shield": "full minus R1",
+  "sec": 0.42368197441101074
+ },
+ {
+  "states": 26407,
+  "transitions": 166719,
+  "violation": "(0, (('PBFT', None, 0, 1, 1, 2, 3), ('PBFT', None, 6, 0, 0, 0, 0)))",
+  "n": 6,
+  "k": 2,
+  "epochs": 2,
+  "shield": "full minus R3",
+  "sec": 0.15456795692443848
+ }
+]

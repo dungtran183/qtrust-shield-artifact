@@ -1,0 +1,10 @@
+reason: >
+  Claim N3 of claims_revision_proto.yaml was missed in one row: for Jolteon with 32 validators the simulator is 27.5 percent faster than the
+  prototype across shards (margin 20 percent). In that campaign two runs with 32 processes each shared the eight cores of one machine.
+experiment: >
+  jolteon-n16 and pbft-n16 with the same program, seeds (301 to 305), and parameters, one run at a time on an otherwise idle machine.
+claim:
+  N3x: with one run at a time the deviation across shards of jolteon-n16 is within 20 percent.
+reading: >
+  If it holds, contention explains the miss, the table shows the runs of this file for the two rows, and the text gives the first value as
+  well. If it does not hold, the miss stays in the table and the text says that contention does not explain it.

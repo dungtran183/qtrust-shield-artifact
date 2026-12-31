@@ -1,0 +1,23 @@
+reason: >
+  Second campaign for rule R7, with phi = 1 instead of phi = 2. The first campaign (claims_revision_r7.yaml, results/revision_20261229/r7/) had
+  this outcome. G2, G3 and G6 were met. G4 was met for aborts and 95th-percentile latency but missed for the share committed within
+  30 s: 6.1 points below the idle controller, interval -10.2 to -2.7, margin -5. G5 was missed in one of nine configurations: with checkpoints
+  every 30 heights a request can wait until its target is the protocol in force, and R7 refuses such a switch. G1: no violation, but
+  92 runs of r7price and guardgate, whose drain is 60 s, ended with open work, as such runs do without R7.
+cause: >
+  With phi = 2 a hostile controller leaves PBFT before the second failed turn is final, and the shard then loses time on Jolteon
+  before it returns. In the sensitivity runs of the first campaign (seeds 501 to 530) phi = 1 gave 97.1 percent in time and 14.5 percent aborts
+  for the hostile stream, against 92.4 and 24.3 for phi = 2. The choice of phi = 1 is therefore made after seeing results and is
+  tested here on new seeds only.
+experiments:
+  same binary and scripts as the first campaign, seeds 601 to 630 (601 to 620 for r7price, 601 to 610 for guardgate64), phi = 1; the drain of
+  r7price and of guardgate is 900 s; phi = 2 and 3 are the sensitivity runs.
+claims:
+  H1: no violation, and nothing open at the end, in any run with R7 and good draws.
+  H2: as G2. H3: as G3.
+  H4: as G4, with the same margin of 5 points.
+  H5: without faults R7 changes no count, except in configurations in which it refused a switch to the protocol in force.
+  H6: as G6. H7: r7price is reported without a margin, also against phi = 2 of the first campaign.
+reporting: >
+  The paper shows this campaign and says that it is the second one, that phi = 2 missed the margin of G4 in the first, and by how much.
+  If H4 fails, the paper says so and claims no margin. No third value of phi is tried on this question.

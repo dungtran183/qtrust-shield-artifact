@@ -1,0 +1,22 @@
+reason: >
+  The recorded comparison of migration by freezing with an instant move (experiment r5) draws all random numbers from one stream.
+  Within a pair of runs the offered load differs by up to about 3 percent (mean over a row up to 0.5 percent), while the reported
+  loss of throughput is 0.2 to 1.6 percent. This is the flaw found in the comparison of the idle shield. The experiment is repeated with
+  separate streams, together with the variant that locks the account and waits.
+experiment: >
+  mig: rates 1, 2 and 5 per second; freeze (R5), instant (unsafe), drain (lock and wait under R5); 0 and 10 percent silent validators;
+  all other parameters as in r5. 30 seeds, 401 to 430.
+claims:
+  M1:
+    text: The arrivals are the same in the three variants.
+    check: equal "offered" within every triple. If this fails, the table is not used.
+  M2:
+    text: Freezing lowers throughput by at most 2 percent against the instant move.
+    check: lower limit of the 95% interval of the paired relative difference above -2 percent, in every row.
+  M3:
+    text: freeze and drain are safe in every run, and instant violates S3.
+    check: no violation for freeze and drain; the number of violating runs is reported for instant.
+  M4:
+    text: At five migrations per second without faults, drain completes more migrations than freeze and aborts more transactions.
+    check: 95% intervals of the paired differences above 0.
+reporting: Every row is reported and replaces the row of the recorded experiment, whatever the outcome. The old values stay in the archive.

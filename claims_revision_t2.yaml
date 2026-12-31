@@ -1,0 +1,14 @@
+reason: >
+  In the row k=4, 400 tx/s per shard, 10 percent silent validators, claim T2 of claims_revision.yaml was not met: with 30 seeds the paired
+  difference of the median latency is +1.4 percent with a 95 percent interval of [-1.2, 5.1], and the margin is 5 percent. The point estimate
+  is inside the margin; the interval is wide because the ledger is close to overload and its latency varies between seeds. 30 seeds do not
+  decide the question in this row.
+design: >
+  The same configuration with 120 new seeds (431 to 550), shield on and off, identical arrivals. The sample size is fixed here and the
+  sample is not extended again. The new seeds are analyzed on their own, so the first result has no influence on the estimate.
+claim:
+  T2x: the 95% interval of the paired relative difference of the median latency inside a shard lies in [-5, 5] percent, and that of the
+    committed throughput in [-2, 2] percent.
+reporting: >
+  The row of the table shows the 120 new seeds, whatever they give. The text of the paper or the supplement states that the first
+  30 seeds were inconclusive and gives their interval.

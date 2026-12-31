@@ -1,0 +1,51 @@
+reason: >
+  The third campaign on rule R7 (claims_revision_r7c.yaml, r7c/) showed that R7 does harm on a network ten times slower with 10 percent silent
+  validators: 69.5 percent of the transactions committed within 30 s without it and 27.2 percent with it. PBFT, the default protocol, starts
+  every height with a timeout of 2.5 s, and its three message delays took longer. R7 also counted turns that failed only because
+  the timeout was too short.
+design: >
+  Members measure the message delay in successful turns and in quorums of timeout messages, and report the median of their last five samples in votes
+  and timeout messages. A block states the median m of the reports in the certificate that justifies it. T(m) = 0.2 s + 3m in PBFT and
+  0.2 s + 2m in Jolteon is the time of a turn without faults. (1) The initial timeout is max(2.5 s, 1.25 T(m)). (2) Failed turns between
+  a block and its parent count for R7 only if their initial timeout was at least T(m); while nothing is reported, none count.
+  phi = 1 and the rotation timeouts of Jolteon do not change. Code - code/cmd/qsim/measured.go.
+seen_before: >
+  Seeds 1 and 2 only, none of them used below. Drafts refuted there: (a) every member used its own estimate, and shards got stuck, because members
+  whose timeouts differ by a factor of two never meet in a view of PBFT; (b) the median of 43 samples, too slow when the network slows down
+  during a run; (c) no samples from failed rounds and no condition (2), with which R7 still did harm at 20 times the delay without
+  faults. Factors 1.25, 1.5 and 2 were tried at ten times the delay on seed 1 with draft (a) corrected; 1.25 was best. With
+  the final design the two seeds showed, at 10 times the delay and 10 percent silent: neither 64.0, rotation timeouts alone 88.5, fixed 28.9,
+  measured without R7 84.5, all 87.3 percent within 30 s; at 20 times the delay and 10 percent silent all arms are overloaded and "all" is
+  worse than "off" (21.5 against 36.0). When the network slows down at 60 s, "all" was not better than "fixed" with epochs of 60
+  blocks (81.7 and 82.6) but better without a scheduled boundary (93.6 and 61.4).
+arms:
+  off: neither R7 nor rotation timeouts
+  rota: rotation timeouts
+  fixed: R7 and rotation timeouts with a fixed initial timeout (the design of the third campaign)
+  noR7: rotation timeouts and measured initial timeouts
+  all: R7 with condition (2), rotation timeouts and measured initial timeouts
+experiments:
+  measslow: Jolteon at the start, no controller, delay times 3, 5, 10, 20, 0 and 10 percent silent, five arms, 30 seeds
+  measstep: the delay becomes ten times longer at 60 s, 0 and 10 percent silent, epochs of 60 blocks or no scheduled boundary, five arms, 20 seeds
+  measlate: 10 percent Byzantine leaders that propose after 60 percent of the timeout, vote at once and report a delay of an hour, delay
+    times 1 and 10, five arms, 20 seeds
+  meashostile: a switch in every block at the normal and at ten times the delay, all three commands with rho = 1 at the normal delay, 10 percent
+    silent, idle controller as reference (at ten times the delay with fixed and with measured timeouts), 30 seeds
+  measrest: benign controller, silent validators from 60 s on, and the load of rotaprice with 0, 2 and 5 percent silent, arms fixed and all, 20 seeds
+  measgate16, measgate64: all attacks of the gates with every mechanism, 30 and 10 seeds
+claims:
+  J1: no violation, and nothing open at the end, in any run of "all" with good draws.
+  J2: ten times the delay, 10 percent silent - "all" is better than "fixed" and better than "off" (both intervals above 0).
+  J3: ten times the delay, 10 percent silent - R7 does no harm; "all" minus "noR7" has its lower limit above -5.
+  J4: slower networks without faults - "all" minus "off" has its lower limit above -2 at 3, 5, 10 and 20 times the delay.
+  J5: 20 times the delay without faults - "all" is better than "fixed" (interval above 0).
+  J6: normal delay - "all" minus "fixed" has its lower limit above -2 in every configuration of measrest and under the hostile switch.
+  J7: late leaders - "all" minus "off" has its lower limit above -2 at both delays.
+  J8: the network slows down during the run, 10 percent silent, no scheduled boundary - "all" is better than "fixed" (interval above 0).
+reported_without_margin: >
+  Every other cell. In particular 20 times the delay with silent validators, "all" against "rota" (rotation timeouts alone), the slowdown with
+  scheduled boundaries, and the hostile switch at ten times the delay against an idle controller. If "all" is worse than another arm in one
+  of these rows, the paper says so.
+reporting: >
+  The paper shows this campaign as the fourth one on R7 and keeps the adverse result of the third one that led to it. If J2 or J3 fails, the
+  paper says so. No further factor, window or seed is tried on J2 and J3.

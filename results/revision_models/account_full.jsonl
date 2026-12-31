@@ -1,0 +1,3 @@
+{"as_expected":true,"complete":true,"model":"account","sec":2.552649958,"states":1355704,"states_after_install":28920,"trace":null,"transitions":6798974,"tx":"DCM","variant":"full","violation":""}
+{"as_expected":true,"complete":true,"model":"account","sec":1.529815583,"states":881808,"states_after_install":43712,"trace":null,"transitions":4373725,"tx":"DMB","variant":"full","violation":""}
+{"as_expected":true,"complete":true,"model":"account","sec":1.461129333,"states":881808,"states_after_install":43712,"trace":null,"transitions":4373725,"tx":"CMB","variant":"full","violation":""}

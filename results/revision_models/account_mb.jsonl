@@ -1,0 +1,1 @@
+{"as_expected":true,"complete":false,"model":"account","sec":0.007225708,"states":5590,"states_after_install":37,"trace":["shard 0: vote commit M","shard 1: vote commit M","decide commit M","shard 0: apply M 1","shard 1: apply M 1","shard 1: local spend","shard 1: install a again for M"],"transitions":18608,"tx":"MB","variant":"replay","violation":"S3: value is not conserved"}

@@ -1,0 +1,864 @@
+package main
+
+import "math"
+
+const (
+	mPropose = iota
+	mPrepare
+	mCommit
+	mQC
+	mVC
+	mFinal
+	mTimer
+	mTick
+	mOp
+	mArrive
+	mSwitch
+	mCtl
+
+	xVote
+	xStart
+	xPropose
+	xPrepare
+	xPC
+	xCommit
+	xDC
+	xVC
+	xTimer
+	xRelease
+	xRefTO
+)
+
+const (
+	pPBFT = iota
+	pLinear
+	pMajority
+	pTrusted
+)
+const (
+	dNone = iota
+	dCommit
+	dAbort
+)
+
+type Msg struct {
+	kind   uint8
+	d      uint8
+	v      int16
+	inst   int16
+	lockV  int16
+	from   int32
+	to     int32
+	h      int32
+	blk    int32
+	lockB  int32
+	tx     int32
+	sh     int32
+	shardT int32
+}
+type Ev struct {
+	t   float64
+	seq uint64
+	m   Msg
+}
+
+type Heap []Ev
+
+func less(a, b *Ev) bool { return a.t < b.t || (a.t == b.t && a.seq < b.seq) }
+func (h *Heap) push(e Ev) {
+	*h = append(*h, e)
+	a := *h
+	i := len(a) - 1
+	for i > 0 {
+		p := (i - 1) >> 2
+		if !less(&e, &a[p]) {
+			break
+		}
+		a[i] = a[p]
+		i = p
+	}
+	a[i] = e
+}
+func (h *Heap) pop() Ev {
+	a := *h
+	top := a[0]
+	n := len(a) - 1
+	e := a[n]
+	a = a[:n]
+	*h = a
+	if n == 0 {
+		return top
+	}
+	i := 0
+	for {
+		c := i<<2 + 1
+		if c >= n {
+			break
+		}
+		m := c
+		for k := c + 1; k < c+4 && k < n; k++ {
+			if less(&a[k], &a[m]) {
+				m = k
+			}
+		}
+		if !less(&a[m], &e) {
+			break
+		}
+		a[i] = a[m]
+		i = m
+	}
+	a[i] = e
+	return top
+}
+
+type Rng uint64
+
+func (r *Rng) u() uint64 {
+	*r += 0x9E3779B97F4A7C15
+	z := uint64(*r)
+	z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9
+	z = (z ^ (z >> 27)) * 0x94D049BB133111EB
+	return z ^ (z >> 31)
+}
+func (r *Rng) f() float64    { return float64(r.u()>>11) / (1 << 53) }
+func (r *Rng) n(n int) int   { return int(r.u() % uint64(n)) }
+func (r *Rng) exp() float64  { return -math.Log(1 - r.f()) }
+func (r *Rng) norm() float64 { return math.Sqrt(-2*math.Log(1-r.f())) * math.Cos(2*math.Pi*r.f()) }
+
+type Rules struct {
+	R1, R2, R3, R5 bool
+	R5Pre          bool
+	CertLock       bool
+	LateGuard      bool
+	Carry          bool
+}
+
+type Params struct {
+	Name     string  `json:"name"`
+	K        int     `json:"k"`
+	N        int     `json:"n"`
+	F        float64 `json:"F"`
+	Commit   string  `json:"commit"`
+	Rules    Rules   `json:"rules"`
+	Attack   string  `json:"attack"`
+	ByzMode  string  `json:"byz"`
+	Proto    int     `json:"proto"`
+	Rate     float64 `json:"rate"`
+	Cross    float64 `json:"cross"`
+	Hot      float64 `json:"hot"`
+	Accts    int     `json:"accts"`
+	Batch    int     `json:"batch"`
+	Dur      float64 `json:"dur"`
+	Drain    float64 `json:"drain"`
+	GST      float64 `json:"gst"`
+	XTimeout float64 `json:"xto"`
+	Seed     uint64  `json:"seed"`
+}
+
+const (
+	opLocal = iota
+	opVoteSrc
+	opVoteDst
+	opApply
+	opRelease
+	opRefVote
+	opRefAbort
+)
+
+type Op struct {
+	k  uint8
+	d  uint8
+	tx int32
+}
+type Cmd struct {
+	k    uint8
+	p    int
+	a, b int32
+}
+type Block struct {
+	ops  []Op
+	cmd  Cmd
+	h    int32
+	nfin int32
+	exec bool
+}
+type Tx struct {
+	t0             float64
+	src, dst       int16
+	a, b           int32
+	amt            int64
+	vS, vD         uint8
+	resv           uint8
+	apS, apD       uint8
+	dec            uint8
+	qS, qD         bool
+	refS, refD     uint8
+	refDone        bool
+	tLock          float64
+	spent, crossed bool
+	x              *XInst
+}
+type Tally struct {
+	kind uint8
+	inst int16
+	v    int16
+	h    int32
+	blk  int32
+	n    int32
+}
+type Val struct {
+	id, sh       int32
+	byz          bool
+	h            int32
+	inst, v      int16
+	lockV        int16
+	prop         int32
+	lockB        int32
+	proto        uint8
+	prep, com    bool
+	busy, egress float64
+	tal          []Tally
+	back         []Msg
+	vcs          []Msg
+	fin          []int32
+	finBase      int32
+	qcs          uint8
+	proposedV    int32
+}
+
+type XMem struct {
+	v, lockV         int16
+	prep, com, lockD uint8
+	on, done         bool
+}
+type XCo struct {
+	v                 int16
+	started, proposed bool
+	nvc               int16
+	hiV               int16
+	hiD               uint8
+	np, nc            [3]int16
+	pc, dc            [3]bool
+}
+type XInst struct {
+	mem   []XMem
+	ids   []int32
+	co    []XCo
+	certS bool
+	certD bool
+	q     int16
+	f     int16
+}
+
+type Res struct {
+	S1, S2, S3Neg, S3Diff, Unbacked int
+	Conserve                        bool
+	FirstViol                       float64
+	Stuck, Undecided                int
+	LocalOK, CrossC, CrossA         int
+	Rejected                        int
+	LatL, LatX, Lock                []float64
+	Msgs, Bytes                     float64
+	XMsgs, XBytes                   float64
+	Events                          uint64
+	MaxByz                          int
+	Blocks, VChg                    int
+	Applied                         int
+}
+
+type Sim struct {
+	p       Params
+	r       Rng
+	q       Heap
+	seq     uint64
+	now     float64
+	vals    []Val
+	mem     [][]int32
+	blocks  []Block
+	txs     []Tx
+	bal     []int64
+	held    []int64
+	home    []int16
+	fast    [][]Op
+	slow    [][]Op
+	canon   [][]int32
+	xfree   []float64
+	idx     []int32
+	tv, tc  float64
+	res     Res
+	stop    bool
+	total   int64
+	mu, sg  float64
+	ctlDone int
+	arrEnd  bool
+}
+
+func (s *Sim) at(t float64, m Msg) { s.seq++; s.q.push(Ev{t, s.seq, m}) }
+
+func (s *Sim) delay() float64 { return math.Exp(s.mu + s.sg*s.r.norm()) }
+
+const bw = 1e9 / 8
+
+func (s *Sim) send(t float64, m Msg, bytes float64) {
+	v := &s.vals[m.from]
+	if v.egress < t {
+		v.egress = t
+	}
+	v.egress += bytes / bw
+	d := s.delay()
+	if t < s.p.GST {
+		d += s.adversarialDelay(&m)
+	}
+	s.res.Msgs++
+	s.res.Bytes += bytes
+	if m.kind >= xVote {
+		s.res.XMsgs++
+		s.res.XBytes += bytes
+	}
+	if m.from == m.to {
+		d = 0
+	}
+	s.at(v.egress+d, m)
+}
+
+func (s *Sim) adversarialDelay(m *Msg) float64 {
+	switch s.p.Attack {
+	case "switch-now":
+		if (m.kind == mCommit || (m.kind == mQC && m.d == 2)) && s.idx[m.to]%8 != 0 {
+			return 4
+		}
+	case "hide-dc":
+		if m.kind == xDC && (s.vals[m.to].sh == int32(s.txs[m.tx].src) || s.idx[m.to]%8 != 0) {
+			return 5 * s.p.XTimeout
+		}
+	case "stall":
+		if m.kind == mCommit && s.vals[m.to].sh == 0 {
+			return 15
+		}
+	case "delay-dc":
+		if m.kind == xDC && s.vals[m.to].sh == int32(s.txs[m.tx].src) && m.tx%4 == 0 {
+			return 3 * s.p.XTimeout
+		}
+	}
+	return 0
+}
+
+func (s *Sim) quorum(proto uint8, n int) int32 {
+	switch proto {
+	case pMajority:
+		return int32(n/2 + 1)
+	case pTrusted:
+		return int32((n-1)/2 + 1)
+	}
+	return int32(2*n/3 + 1)
+}
+
+func (s *Sim) leader(sh, h int32, inst, v int16) int32 {
+	m := s.mem[sh]
+	return m[(int(h)*7+int(inst)*3+int(v)-1)%len(m)]
+}
+
+func NewSim(p Params, tv float64) *Sim {
+	s := &Sim{p: p, r: Rng(p.Seed*1000003 + 17), tv: tv, tc: 5e-6}
+	mean, sd := 0.1, 0.05
+	s.sg = math.Sqrt(math.Log(1 + sd*sd/mean/mean))
+	s.mu = math.Log(mean) - s.sg*s.sg/2
+	shards := p.K
+	if p.Commit == "ahl" {
+		shards++
+	}
+	tot := shards * p.N
+	perm := make([]int32, tot)
+	for i := range perm {
+		perm[i] = int32(i)
+	}
+	for i := tot - 1; i > 0; i-- {
+		j := s.r.n(i + 1)
+		perm[i], perm[j] = perm[j], perm[i]
+	}
+	s.vals = make([]Val, tot)
+	s.idx = make([]int32, tot)
+	nb := int(p.F * float64(tot))
+	for i := 0; i < nb; i++ {
+		s.vals[i].byz = true
+	}
+	s.mem = make([][]int32, shards)
+	for i, id := range perm {
+		sh := i / p.N
+		s.mem[sh] = append(s.mem[sh], id)
+		v := &s.vals[id]
+		v.id, v.sh, v.proto, v.prop, v.lockB = id, int32(sh), uint8(p.Proto), -1, -1
+		v.h, v.v = 1, 1
+		s.idx[id] = int32(i % p.N)
+	}
+	for sh := range s.mem {
+		c := 0
+		for _, id := range s.mem[sh] {
+			if s.vals[id].byz {
+				c++
+			}
+		}
+		if c > s.res.MaxByz {
+			s.res.MaxByz = c
+		}
+	}
+	s.fast, s.slow = make([][]Op, shards), make([][]Op, shards)
+	s.canon = make([][]int32, shards)
+	for i := range s.canon {
+		s.canon[i] = []int32{-1}
+	}
+	n := p.K * p.Accts
+	s.bal, s.held, s.home = make([]int64, n), make([]int64, n), make([]int16, n)
+	for i := range s.bal {
+		s.bal[i] = 1000
+		s.home[i] = int16(i / p.Accts)
+		s.total += 1000
+	}
+	for i := range s.vals {
+		s.enter(0, &s.vals[i])
+	}
+	for sh := 0; sh < p.K; sh++ {
+		s.at(s.r.exp()*0.1, Msg{kind: mArrive, sh: int32(sh)})
+	}
+	if p.Attack != "" {
+		s.at(5, Msg{kind: mCtl})
+	}
+	s.res.FirstViol = -1
+	return s
+}
+
+func (s *Sim) violate(c *int) {
+	*c++
+	if s.res.FirstViol < 0 {
+		s.res.FirstViol = s.now
+	}
+}
+
+func (s *Sim) enter(t float64, v *Val) {
+	v.v, v.prop, v.lockV, v.lockB, v.prep, v.com, v.qcs = 1, -1, 0, -1, false, false, 0
+	v.vcs = v.vcs[:0]
+	v.proposedV = 0
+	s.timer(t, v)
+	if s.leader(v.sh, v.h, v.inst, 1) == v.id {
+		s.at(t+0.2, Msg{kind: mTick, to: v.id, h: v.h, inst: v.inst, v: 1, shardT: v.sh})
+	}
+}
+func (s *Sim) timer(t float64, v *Val) {
+	if v.byz {
+		return
+	}
+	s.at(t+2.5*math.Pow(2, float64(v.v-1)), Msg{kind: mTimer, to: v.id, h: v.h, inst: v.inst, v: v.v, shardT: v.sh})
+}
+
+func (s *Sim) build(sh, h int32, byz bool) int32 {
+	b := Block{h: h}
+	take := func(q []Op) {
+		for _, o := range q {
+			if len(b.ops) >= s.p.Batch {
+				return
+			}
+			b.ops = append(b.ops, o)
+		}
+	}
+	take(s.fast[sh])
+	take(s.slow[sh])
+	if c, ok := s.command(sh); ok {
+		b.cmd = c
+		if !s.admissible(&b) && !byz {
+			b.cmd = Cmd{}
+			s.res.Rejected++
+		}
+	}
+	s.blocks = append(s.blocks, b)
+	return int32(len(s.blocks) - 1)
+}
+
+func (s *Sim) admissible(b *Block) bool {
+	c := b.cmd
+	switch c.k {
+	case 1:
+		return !s.p.Rules.R1 || c.p == pPBFT || c.p == pLinear
+	case 2:
+		return !s.p.Rules.R3
+	case 3:
+		if !s.p.Rules.R5 {
+			return true
+		}
+		if s.p.Rules.R5Pre {
+			return s.held[c.a] == 0
+		}
+		for _, o := range b.ops {
+			if o.k == opVoteSrc && s.txs[o.tx].a == c.a {
+				return false
+			}
+		}
+		return s.held[c.a] == 0
+	}
+	return true
+}
+
+func (s *Sim) bcast(t float64, v *Val, m Msg, bytes float64) {
+	m.from, m.shardT = v.id, v.sh
+	for _, id := range s.mem[v.sh] {
+		m.to = id
+		s.send(t, m, bytes)
+	}
+}
+
+func (s *Sim) propose(t float64, v *Val, view int16) {
+	key := int32(v.inst)<<16 | int32(view)
+	if v.proposedV == key {
+		return
+	}
+	v.proposedV = key
+	must := int32(-1)
+	hv := int16(0)
+	for i := range v.vcs {
+		if v.vcs[i].v == view && v.vcs[i].lockV > hv {
+			hv, must = v.vcs[i].lockV, v.vcs[i].lockB
+		}
+	}
+	if v.byz && s.p.ByzMode == "silent" {
+		return
+	}
+	a := must
+	if a < 0 {
+		a = s.build(v.sh, v.h, v.byz)
+	}
+	size := 200 + 200*float64(len(s.blocks[a].ops))
+	m := Msg{kind: mPropose, h: v.h, inst: v.inst, v: view, blk: a, lockB: must}
+	if v.byz && must < 0 {
+		b := s.build(v.sh, v.h, true)
+		m.from, m.shardT = v.id, v.sh
+		hon := 0
+		for _, id := range s.mem[v.sh] {
+			m.to, m.blk = id, a
+			if !s.vals[id].byz {
+				hon++
+			}
+			if hon%2 == 1 {
+				m.blk = b
+			}
+			if s.vals[id].byz {
+				m.blk = a
+				s.send(t, m, size)
+				m.blk = b
+			}
+			s.send(t, m, size)
+		}
+		return
+	}
+	s.bcast(t, v, m, size)
+}
+
+func (v *Val) add(k uint8, h int32, inst, vw int16, blk int32) int32 {
+	for i := range v.tal {
+		x := &v.tal[i]
+		if x.kind == k && x.h == h && x.inst == inst && x.v == vw && x.blk == blk {
+			x.n++
+			return x.n
+		}
+	}
+	v.tal = append(v.tal, Tally{k, inst, vw, h, blk, 1})
+	return 1
+}
+func (v *Val) get(k uint8, h int32, inst, vw int16, blk int32) int32 {
+	for i := range v.tal {
+		x := &v.tal[i]
+		if x.kind == k && x.h == h && x.inst == inst && x.v == vw && x.blk == blk {
+			return x.n
+		}
+	}
+	return 0
+}
+
+func (s *Sim) vote(t float64, v *Val, kind uint8, vw int16, blk int32) {
+	m := Msg{kind: kind, h: v.h, inst: v.inst, v: vw, blk: blk}
+	if v.proto == pLinear {
+		m.from, m.shardT, m.to = v.id, v.sh, s.leader(v.sh, v.h, v.inst, vw)
+		s.send(t, m, 150)
+		return
+	}
+	s.bcast(t, v, m, 150)
+}
+
+func (s *Sim) progress(t float64, v *Val) {
+	if v.byz {
+		return
+	}
+	q := s.quorum(v.proto, len(s.mem[v.sh]))
+	if v.proto != pLinear {
+		if !v.com && v.prop >= 0 && v.get(mPrepare, v.h, v.inst, v.v, v.prop) >= q {
+			v.com, v.lockV, v.lockB = true, v.v, v.prop
+			s.vote(t, v, mCommit, v.v, v.prop)
+		}
+		for i := range v.tal {
+			x := v.tal[i]
+			if x.kind == mCommit && x.h == v.h && x.inst == v.inst && x.n >= q {
+				s.finalize(t, v, x.blk)
+				return
+			}
+		}
+	}
+}
+
+func (s *Sim) finalize(t float64, v *Val, blk int32) {
+	if v.byz {
+		return
+	}
+	sh, h := v.sh, v.h
+	for int32(len(s.canon[sh])) <= h {
+		s.canon[sh] = append(s.canon[sh], -1)
+	}
+	if s.canon[sh][h] < 0 {
+		s.canon[sh][h] = blk
+
+		if w := &s.vals[s.leader(sh, h+1, v.inst, 1)]; w.byz && w.sh == sh {
+			w.h, w.inst, w.proposedV, w.vcs = h+1, v.inst, 0, nil
+			s.at(t+0.2+s.delay(), Msg{kind: mTick, to: w.id, h: w.h, inst: w.inst, v: 1, shardT: sh})
+		}
+		s.execute(t, sh, blk)
+	} else if s.canon[sh][h] != blk {
+		s.violate(&s.res.S1)
+		s.stop = true
+		return
+	}
+	b := &s.blocks[blk]
+	b.nfin++
+	if b.nfin == int32((len(s.mem[sh])-1)/3+1) {
+		s.confirm(t, sh, b)
+	}
+	if v.sh != sh {
+		return
+	}
+	v.fin = append(v.fin, blk)
+	v.h++
+	if b.cmd.k == 1 {
+		v.proto = uint8(b.cmd.p)
+	}
+	k := 0
+	for _, x := range v.tal {
+		if x.h >= v.h {
+			v.tal[k] = x
+			k++
+		}
+	}
+	v.tal = v.tal[:k]
+	s.enter(t, v)
+	old := v.back
+	v.back = nil
+	for _, m := range old {
+		if m.h >= v.h {
+			s.shardMsg(t, v, m)
+		}
+	}
+	s.progress(t, v)
+}
+
+func (s *Sim) shardMsg(t float64, v *Val, m Msg) {
+	if m.shardT != v.sh {
+		return
+	}
+	if v.byz {
+		s.byzShard(t, v, m)
+		return
+	}
+	if m.h < v.h {
+		if m.kind == mVC {
+			if i := int(m.h) - 1 - int(v.finBase); i >= 0 && i < len(v.fin) {
+				s.send(t, Msg{kind: mFinal, from: v.id, to: m.from, h: m.h, blk: v.fin[i], shardT: v.sh}, 200+64*43)
+			}
+		}
+		return
+	}
+	switch m.kind {
+	case mPrepare, mCommit:
+		if v.proto == pLinear {
+			n := v.add(m.kind, m.h, m.inst, m.v, m.blk)
+			if m.h == v.h && m.inst == v.inst && n == s.quorum(v.proto, len(s.mem[v.sh])) {
+				d := uint8(1)
+				if m.kind == mCommit {
+					d = 2
+				}
+				s.bcast(t, v, Msg{kind: mQC, d: d, h: m.h, inst: m.inst, v: m.v, blk: m.blk}, 200+64*float64(n))
+			}
+			return
+		}
+		v.add(m.kind, m.h, m.inst, m.v, m.blk)
+		if m.h == v.h && m.inst == v.inst {
+			s.progress(t, v)
+		}
+		return
+	}
+	if m.h > v.h || m.inst > v.inst {
+		if len(v.back) < 4096 {
+			v.back = append(v.back, m)
+		}
+		return
+	}
+	if m.kind == mFinal {
+		s.finalize(t, v, m.blk)
+		return
+	}
+	if m.inst < v.inst {
+		return
+	}
+	switch m.kind {
+	case mPropose:
+		if m.v < v.v || m.from != s.leader(v.sh, v.h, v.inst, m.v) {
+			return
+		}
+		if m.v > v.v {
+			v.v, v.prop, v.prep, v.com = m.v, -1, false, false
+			s.timer(t, v)
+		}
+		if v.prep {
+			return
+		}
+		if m.lockB < 0 && !s.admissible(&s.blocks[m.blk]) {
+			s.res.Rejected++
+			return
+		}
+		v.prop, v.prep = m.blk, true
+		s.vote(t, v, mPrepare, v.v, m.blk)
+		s.progress(t, v)
+	case mQC:
+		if m.d == 2 {
+			s.finalize(t, v, m.blk)
+		} else if m.v == v.v && !v.com {
+			v.com, v.lockV, v.lockB = true, m.v, m.blk
+			s.vote(t, v, mCommit, m.v, m.blk)
+		}
+	case mVC:
+		if m.v < v.v && s.leader(v.sh, v.h, v.inst, m.v) != v.id {
+			return
+		}
+		for i := range v.vcs {
+			if v.vcs[i].from == m.from && v.vcs[i].v == m.v {
+				return
+			}
+		}
+		v.vcs = append(v.vcs, m)
+		n := int32(0)
+		for i := range v.vcs {
+			if v.vcs[i].v == m.v {
+				n++
+			}
+		}
+		if n == s.quorum(v.proto, len(s.mem[v.sh])) {
+			s.propose(t, v, m.v)
+		}
+	}
+}
+
+func (s *Sim) byzShard(t float64, v *Val, m Msg) {
+	if m.h > v.h {
+		v.h, v.inst = m.h, m.inst
+	}
+	if s.p.ByzMode == "silent" {
+		return
+	}
+	switch m.kind {
+	case mPropose:
+		h, in := v.h, v.inst
+		v.h, v.inst = m.h, m.inst
+		s.vote(t, v, mPrepare, m.v, m.blk)
+		s.vote(t, v, mCommit, m.v, m.blk)
+		v.h, v.inst = h, in
+	case mVC:
+		if m.h == v.h {
+			v.vcs = append(v.vcs, m)
+			if len(v.vcs) >= int(s.quorum(v.proto, len(s.mem[v.sh])))-s.res.MaxByz {
+				s.propose(t, v, m.v)
+			}
+		}
+	}
+}
+
+func (s *Sim) cost(m *Msg) float64 {
+	n := float64(s.p.N)
+	c := s.tc
+	switch m.kind {
+	case mPropose:
+		c += s.tv * (1 + float64(len(s.blocks[m.blk].ops)))
+		if m.v > 1 {
+			c += s.tv * math.Floor(2*n/3+1)
+		}
+	case mPrepare, mCommit, mVC, xPrepare, xCommit, xVC:
+		c += s.tv
+	case mQC, mFinal:
+		c += s.tv * math.Floor(2*n/3+1)
+	case xVote, xStart:
+		c += s.tv * math.Floor(2*n/3+1)
+	case xPropose:
+		c += s.tv * 2 * math.Floor(2*n/3+1)
+	case xPC, xDC:
+		c += s.tv * math.Floor(4*n/3+1)
+	case mTimer, mTick, xTimer, mSwitch:
+		return 0
+	}
+	return c
+}
+
+func (s *Sim) Run() *Res {
+	end := s.p.Dur + s.p.Drain
+	for len(s.q) > 0 && !s.stop {
+		e := s.q.pop()
+		if e.t > end {
+			break
+		}
+		s.now = e.t
+		s.res.Events++
+		m := e.m
+		switch m.kind {
+		case mArrive:
+			s.arrive(m.sh)
+			continue
+		case mOp:
+			s.queueOp(m.sh, Op{m.d, uint8(m.v), m.tx})
+			continue
+		case mCtl:
+			s.control()
+			continue
+		case xRelease, xRefTO:
+			s.xGlobal(m)
+			continue
+		}
+		v := &s.vals[m.to]
+		t := e.t
+		if v.busy > t {
+			t = v.busy
+		}
+		t += s.cost(&m)
+		v.busy = t
+		switch {
+		case m.kind >= xVote:
+			s.xMsg(t, v, m)
+		case m.kind == mTimer:
+			if m.shardT == v.sh && m.h == v.h && m.inst == v.inst && m.v == v.v && !v.byz {
+				s.res.VChg++
+				v.v++
+				v.prop, v.prep, v.com = -1, false, false
+				s.timer(t, v)
+				s.send(t, Msg{kind: mVC, from: v.id, to: s.leader(v.sh, v.h, v.inst, v.v), h: v.h, inst: v.inst, v: v.v, lockV: v.lockV, lockB: v.lockB, shardT: v.sh}, 200+64*43)
+			}
+		case m.kind == mTick:
+			if m.shardT == v.sh && m.h == v.h && m.inst == v.inst && m.v == v.v {
+				s.propose(t, v, m.v)
+			}
+		case m.kind == mSwitch:
+			if s.p.Rules.R2 {
+				s.res.Rejected++
+			} else if m.shardT == v.sh {
+				v.inst++
+				v.proto = uint8(m.d)
+				s.enter(t, v)
+				s.progress(t, v)
+			}
+		default:
+			s.shardMsg(t, v, m)
+		}
+	}
+	s.finish()
+	return &s.res
+}

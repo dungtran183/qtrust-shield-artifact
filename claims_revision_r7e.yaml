@@ -1,0 +1,47 @@
+reason: >
+  In the fourth campaign on R7 (claims_revision_r7d.yaml, r7d/) the full design lowered the share committed within 30 s from 31.4 to 19.1
+  percent at 20 times the message delay with 10 percent silent validators.
+diagnosis_from_existing_logs: >
+  The load needs 60 x (0.9 + 0.1 x 4) = 78 operations per second and shard, and a block holds 400. Mean time between blocks and resulting capacity:
+  off 6.67 s and 60.0, noR7 6.57 s and 60.9, all 7.91 s and 50.6 operations per second. All arms are overloaded because blocks are full,
+  and PBFT, to which R7 returns, needs three message delays per block instead of two. A fluid queue gives 31, 34 and 13 percent, measured
+  31.4, 26.9 and 19.1. It does not explain rotation timeouts alone (22 against 1.3 measured).
+design: >
+  The limit of operations in a block follows the delay mu that the block states: B(mu) = min(5000, 400 max(1, theta(mu) / theta(0.1 s))) with
+  theta(mu) = 0.2 s + c mu, c = 3 in PBFT and 2 in Jolteon. A block then takes the same share of the bandwidth of a turn as at the
+  normal delay. Validators check the limit as part of block validity. This is the only formula that is tried.
+seen_before: >
+  The logs of r7d/, and one pilot with seeds 1 and 2 (capslow) and seed 1 (the others), none of them used below. The claims, margins and the
+  formula were written before the pilot and did not change after it. Pilot, share within 30 s at 20 times the delay with 10 percent
+  silent, seeds 1 and 2: off400 31.3 and 40.7, off5000 65.3 and 82.8, rota5000 7.5 and 5.1, noR7cap 72.3 and 78.6, all400 25.7 and 17.4, allcap 77.6
+  and 84.3. With CapMu off the program reproduces 40 runs of r7d/ (seed 801) exactly.
+arms:
+  off400: neither mechanism, blocks of 400 operations (as published)
+  off5000: neither mechanism, blocks of up to 5000 operations (strongest baseline)
+  rota5000: rotation timeouts, blocks of up to 5000 operations
+  noR7cap: rotation timeouts, measured timeouts, B(mu)
+  all400: R7, rotation timeouts, measured timeouts, blocks of 400 (design of the fourth campaign)
+  allcap: as all400 with B(mu) (new design)
+experiments:
+  capslow: 20 times the delay, 60 tx/s, 0 and 10 percent silent, six arms, 30 seeds
+  capload: 20 times the delay, 10 percent silent, 15, 30 and 90 tx/s, off5000 and allcap, 20 seeds
+  caphostile: a switch in every block, normal and 10 times the delay, 10 percent silent, all400 and allcap, and allcap without
+    commands, 30 seeds
+  caplate: leaders that propose late and report a delay of an hour, normal and 20 times the delay, off5000 and allcap, 20 seeds
+  capnormal: normal delay, no commands, 0 and 10 percent silent, all400 and allcap, 20 seeds
+  capgate16, capgate64: all attacks of the gates with allcap, 30 and 10 seeds
+claims:
+  B1: no violation, and nothing open at the end, in any run of allcap with good draws.
+  B2: 20 times the delay, 10 percent silent - allcap is better than off400 (interval above 0).
+  B3: main claim. 20 times the delay, 10 percent silent - R7 does no harm when both sides have large blocks; allcap minus off5000 has its lower
+    limit above -2.
+  B4: 20 times the delay without faults - allcap minus off5000 has its lower limit above -2.
+  B5: allcap minus all400 has its lower limit above -2 in every cell of caphostile and capnormal.
+  B6: late leaders - allcap minus off5000 has its lower limit above -2 at both delays.
+reported_without_margin: [rota5000 and noR7cap against allcap, capload, hostile switching at 10 times the delay against no commands, median latency]
+not_repeated: >
+  Ten times the delay with silent validators and no controller. The fourth campaign promised no further factor, window or seed on its claims
+  J2 and J3, and their results stand.
+reporting: >
+  The paper keeps 31.4 and 19.1 percent next to the new numbers and says that the block limit was changed after this result. If B3 fails, the
+  paper says that R7 does harm on such networks even with large blocks. No second formula, limit or seed is tried.

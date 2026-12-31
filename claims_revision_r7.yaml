@@ -1,0 +1,37 @@
+reason: >
+  The comparison "compose" showed that a handover at any height is worse than one at the epoch boundary when 10 percent of the validators are
+  silent and the controller alternates between the protocols (78 against 89 percent of the transactions in time), and that a hostile
+  controller that switches in every block raises the aborts to more than 60 percent. The cause is that nothing stops a controller from
+  returning to a protocol that loses its leader turns. Rule R7 (leader evidence) addresses the cause. The old results stay in the paper as
+  the configuration without R7.
+rule: >
+  A block states the round or view in which it was created, with the certificate that justifies it. If the blocks of an epoch show at least
+  phi failed leader turns, then until the end of the next epoch a switch away from the default protocol (PBFT) is inadmissible, and a block of
+  an instance of another protocol is valid only if it switches back (closing or scheduling a boundary comes first). A switch to the protocol
+  in force is inadmissible as well.
+seen_before: >
+  Pilot runs with seeds 1 to 4. A first version counted only failed rounds of Jolteon; it helped less and was replaced. phi was tried
+  with 1, 2 and 3; phi = 2 is fixed as the value of the paper and 1 and 3 are reported as sensitivity. Runs of "onset" with seeds 1
+  and 2 and of "r7price" with seed 1 were seen. None of these seeds is used below.
+experiments:
+  - guard: the five handovers of compose with refusal, and the streams "switch in every block" and "switch and redraw in every block",
+    each with and without R7, and an idle controller; 0 and 10 percent silent; 30 seeds (501 to 530). The baselines get the same rule,
+    their fallback takes effect at their own next handover point.
+  - sensitivity: phi = 1 and 3 for the benign and the hostile switching stream with 10 percent silent; 30 seeds (501 to 530).
+  - onset: the ledger runs Jolteon and 10 percent of the validators fall silent at 60 s; no controller; 30 seeds (501 to 530).
+  - r7price: the workload of the learned selector with 0, 2 and 5 percent silent; PBFT, Jolteon, and Jolteon with R7; 20 seeds (501 to 520).
+  - guardgate: all gate attacks with the full shield and R7, also with frequent switches and epochs; 30 seeds for n = 16, 10 for n = 64.
+claims:
+  G1: no violation, and nothing open at the end, in any run with R7 and good draws.
+  G2: benign controller, 10 percent silent, any height - R7 raises the share of transactions committed within 30 s and lowers the
+    cross-shard aborts (95% intervals of the paired differences exclude 0).
+  G3: any height with R7 is not worse than the epoch boundary without R7 in the share committed within 30 s (lower limit of the paired
+    difference above -2 percentage points). The epoch boundary with R7 and the ledger that never switches are reported next to it.
+  G4: hostile switching stream, 10 percent silent - R7 lowers aborts and 95th-percentile latency, and the share committed within 30 s is
+    within 5 percentage points of the idle controller (lower limit of the paired difference above -5).
+  G5: without faults R7 changes nothing - committed and aborted counts are equal in every pair.
+  G6: onset - with R7 the fallback at any height takes effect earlier than at the epoch boundary, and aborts are lower than with the epoch
+    boundary and than without R7. Time measure - mean of the four earliest fallbacks of a run after 60 s, a missing one counted as 120 s.
+    Checkpoints are reported next to it, without a claim.
+  G7: r7price is reported without a margin. If R7 is slower than keeping Jolteon in some row, the paper says so.
+reporting: every cell is reported. A claim that fails is named in the paper or the supplement.

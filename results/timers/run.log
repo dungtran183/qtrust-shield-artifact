@@ -1,0 +1,36 @@
+[2026-12-31 09:37:40] start attack
+[2026-12-31 09:39:10] end attack rc=0       40 runs
+[2026-12-31 09:39:10] start gate16
+[2026-12-31 09:42:09] end gate16 rc=0      540 runs
+[2026-12-31 09:42:09] start gate64
+[2026-12-31 09:47:14] end gate64 rc=0       90 runs
+[2026-12-31 09:47:14] start slow
+[2026-12-31 09:47:48] end slow rc=0       30 runs
+[2026-12-31 09:47:48] start hostile
+[2026-12-31 09:48:29] end hostile rc=0       30 runs
+[2026-12-31 09:48:29] start step
+[2026-12-31 09:49:20] end step rc=0       30 runs
+[2026-12-31 09:49:20] start step
+resume: 30 runs are there already
+[2026-12-31 09:50:09] end step rc=0       60 runs
+[2026-12-31 09:50:09] start slow_old
+[2026-12-31 09:50:43] end slow_old rc=0       30 runs
+[2026-12-31 09:50:43] start hostile_old
+[2026-12-31 09:51:24] end hostile_old rc=0       30 runs
+[2026-12-31 09:51:24] start step_old
+[2026-12-31 09:52:14] end step_old rc=0       30 runs
+[2026-12-31 09:52:14] start step_old
+resume: 30 runs are there already
+[2026-12-31 09:53:06] end step_old rc=0       60 runs
+[2026-12-31 09:53:06] start main_a
+[2026-12-31 10:28:30] end main_a rc=0      540 runs
+[2026-12-31 10:28:30] start main_b
+[2026-12-31 10:48:07] end main_b rc=0      300 runs
+[2026-12-31 10:48:07] start old_a
+[2026-12-31 10:54:51] end old_a rc=0      120 runs
+[2026-12-31 10:54:51] start old_b
+[2026-12-31 11:01:21] end old_b rc=0      120 runs
+[2026-12-31 11:01:21] start high
+[2026-12-31 11:08:04] end high rc=0       60 runs
+[2026-12-31 11:08:04] start gate16_7200
+[2026-12-31 11:08:05] end gate16_7200 rc=0        6 runs

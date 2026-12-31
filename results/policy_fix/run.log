@@ -1,0 +1,12 @@
+[2026-12-31 00:41:33] start lockgate
+[2026-12-31 00:42:54] end lockgate rc=0       40 runs
+[2026-12-31 00:42:54] start plmain
+[2026-12-31 01:26:01] end plmain rc=0      720 runs
+[2026-12-31 01:26:01] start plhigh
+[2026-12-31 02:40:11] end plhigh rc=0      600 runs
+[2026-12-31 02:40:11] start plsustain
+[2026-12-31 02:52:35] end plsustain rc=0      240 runs
+[2026-12-31 02:52:35] start plscale
+[2026-12-31 03:04:28] end plscale rc=0       40 runs
+[2026-12-31 03:04:29] start plhigh_7200
+[2026-12-31 03:09:37] end plhigh_7200 rc=0        5 runs

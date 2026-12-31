@@ -1,0 +1,58 @@
+model_limits:
+  - Message-level simulation, not a deployment. Latency is lognormal (mean 100 ms, sd 50 ms), egress 1 Gbit/s.
+  - Ed25519 verification and the state lookups of the shield are timed on the compute node and charged per message
+    and per operation. Certificates are lists of signatures and are verified one signature at a time.
+  - PBFT is a two-phase locked protocol that decides one height at a time. Jolteon is the chained two-chain protocol
+    with all-to-all timeouts. Fetching a missing ancestor block is free.
+  - R5 is evaluated with one conservative step. An account touched by a vote in an unfinalized ancestor counts as
+    referenced, so the simulator refuses slightly more migrations than the rule in the paper.
+  - A vote of a shard with a pending boundary is an abort vote. Coordinators do not switch to abort early, so the
+    boundary may last longer than with the procedure in the paper.
+  - State download at an epoch start is state size over 1 Gbit/s. Clients do not resubmit aborted transactions.
+  - Removing R4 here means unlimited draws through the boundary procedure, not draws in the middle of an epoch.
+  - Gates R4 use F far above the certified budget (0.16 at n=16, 0.22 at n=64) so that a bad draw is observable.
+  - The commit protocol is MAD-RAPID in every run. Offered load is far below saturation unless stated.
+claims:
+  P1:
+    text: With the full shield no run violates S1, S2 or S3, and no reservation is stuck, whenever all draws are good.
+    check: S1 = S2 = S3neg = S3diff = stuck = miss = open_at_draw = 0 in every run with all rules on and bad_draws = 0.
+    refuted_by: one such run.
+  P2:
+    text: Removing a rule, or weakening R5 as in readings (d) to (f), produces a violation under the attack aimed at it.
+    check: at least one violating run for each "*/removed" gate and for havoc/none, in gate16 and in gate64.
+    note: R4/removed violates only through bad draws and may show none at n=64. P3 is the test for R4.
+  P3:
+    text: Draws fail at the rate of the hypergeometric model, and R4 limits exposure to that rate.
+    check: bad draws over all draws, in R4/removed and R4/shield, agree with the exact union probability (95% interval),
+      and every violation of these two gates occurs in a run with a bad draw.
+  P4:
+    text: Evaluating the shield costs almost nothing when the controller is idle.
+    check: 95% interval of the paired difference on - off inside 2% of throughput and 5% of median local latency,
+      for 4 shards (60 and 200 tx/s per shard) and 16 shards.
+  P5:
+    text: Switching at once (reading (a)) breaks agreement even with an honest controller, no fault and a timely network.
+    check: S1 > 0 in at least one run of r2 "flat-now/F0".
+  P6:
+    text: A stop block lets a switch take effect within seconds, much earlier than waiting for the epoch boundary.
+    check: without faults the mean delay of ep-stop is below that of ep-epoch (95% interval of the paired difference below
+      0) and the mean delay of flat-stop is below 2 s. With 10% silent validators the delays are reported.
+    note: a switch that has not taken effect when the run ends is not in the mean. This favours ep-epoch, so the number of
+      completed switches is reported as well.
+  P7:
+    text: Freezing an account during migration does not lower throughput noticeably compared with an instant, unsafe move.
+    check: 95% interval of the paired TPS difference freeze - instant above -5% for 1, 2 and 5 migrations per second.
+      Always report next to it the time an account is unavailable, refused migrations, and aborted transactions.
+  P8:
+    text: One early draw costs seconds without faults, and tens of seconds of boundary time with 10% silent validators.
+    check: report boundary time, outage per shard, tail latency and abort rate for 0, 1 and 3 requests and two state sizes.
+  P9:
+    text: The shield does NOT protect performance. A hostile controller can raise tail latency and aborts while it is on.
+    check: report throughput, p95 latency and abort rate of every "comp4" attack against idle.
+  P10:
+    text: Transactions left open at the end of a run are slow, not stuck.
+    check: undecided = 0 and mig_open = 0 in every run of "live" (900 s after the last arrival).
+reporting: >
+  Every configuration is reported, including those that go against a claim. Intervals are 95% bootstrap over seeds.
+decision_rule: >
+  If P1 or P10 fails, no number of this run is used until the cause is found and the run is repeated. If another claim
+  fails, the paper states the measured result and drops the claim.

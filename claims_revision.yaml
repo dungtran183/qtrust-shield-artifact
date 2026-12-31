@@ -1,0 +1,44 @@
+design:
+  - Separate random streams. For one seed, arrivals (times, accounts, amounts), committees and controller requests are identical in
+    every configuration. Message delays differ. Unit test TestStreams checks this.
+  - cost4, cost16: shield on or off, no commands. 4 shards at 60, 200 and 400 tx/s per shard (30 seeds), 16 shards at 60 (20 seeds).
+  - sustain: 4 shards, no faults, 400 to 540 tx/s per shard in steps of 20 (20 seeds). The sustainable rate of a seed is the highest
+    rate of the grid up to which every rate has a 95th-percentile latency inside a shard of at most 3 s.
+  - compose: 2 by 5 design. Migration: refused while the account is referenced (R5), or the account is locked and drained.
+    Handover: stop block at any height (R2), at heights divisible by 10 or by 30, at the end of an epoch of 60 heights, or no switch.
+    One switch request per shard every 20 s, five migration requests per second, 120 s of load, 900 s without load. 30 seeds, 0 and 10
+    percent silent validators. All ten cells are safe designs. The cells with fixed heights and with locks stand for a composition of
+    known mechanisms; they are built in our simulator and are not a published system.
+  - composeatk: the hostile controllers against checkpoints every 10 heights with lock and drain, 30 seeds, 16 validators per shard.
+claims:
+  T1:
+    text: The arrivals are the same with and without the shield.
+    check: equal "offered" for every pair of runs.
+    refuted_by: one pair. The table is then not used.
+  T2:
+    text: Evaluating the shield changes throughput and median latency by less than the margins of claim P4.
+    check: 95% interval of the paired relative difference inside [-2, 2] percent (committed tx/s) and [-5, 5] percent (median latency
+      inside a shard), separately for each row. Tail latency (95th percentile) and processor use are reported without a margin.
+  T3:
+    text: The shield does not lower the sustainable rate by more than one step of the grid.
+    check: 95% interval of the paired difference on - off above -20 tx/s per shard.
+  C1:
+    text: Every cell of "compose" and "composeatk" is safe, and nothing is open at the end.
+    check: no violation, no stuck, undecided, open_dst, one_sided, mig_open, pend_cross or pend_local in runs with good draws.
+  C2:
+    text: Without faults, a switch at any height is in force earlier than one at checkpoints or epoch ends.
+    check: 95% interval of the paired difference of the share of switches in force within 30 s (requests issued 30 s or more before the
+      end of the load) above 0 against the epoch boundary; delays of completed switches are reported next to it.
+  C3:
+    text: Draining completes more migrations than refusing, and aborts more cross-shard transactions, whatever the handover.
+    check: 95% intervals of the paired differences above 0 for every handover, without faults.
+  C4:
+    text: The earlier switch is no general advantage. With silent validators, goodput depends on the protocol that is switched to.
+    check: report transactions committed within 30 s of their arrival for all cells. If the epoch boundary or no switch gives a higher
+      goodput than the stop block, the paper says so.
+reporting: >
+  Every cell is reported, including those where a composition does better than the rules as we recommend them. Open outcomes at the end are
+  reported as counts. Requests that did not take effect are counted, not dropped.
+decision_rule: >
+  If T1 or C1 fails, no number of the campaign is used until the cause is found. If T2 or T3 fails, the abstract does not call the cost
+  negligible. If C2 or C3 fails, the claim is dropped and the result reported.

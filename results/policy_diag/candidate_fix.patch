@@ -1,0 +1,12 @@
+--- code/cmd/qsim/shard.go	2026-12-30 18:35:19
++++ candidate/cmd/qsim/shard.go	2026-12-30 22:36:20
+@@ -194,7 +194,8 @@
+ 			if !r.R5NoRef {
+ 				ok = ok && s.refs[a] == 0
+ 			}
+-			if !r.R5Pre {
++			// Under a finalized lock of this very migration every later vote on the account is an abort vote.
++			if !r.R5Pre && s.drain[a] != id {
+ 				ok = ok && !src[a] && (r.R5NoRef || !dst[a])
+ 			}
+ 		}

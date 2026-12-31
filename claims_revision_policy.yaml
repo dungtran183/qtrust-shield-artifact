@@ -1,0 +1,75 @@
+reason: >
+  Three reviews of the previous version name the same gap: no controller in the paper gains anything behind the shield. The learned
+  protocol selector did not beat the best fixed protocol. This campaign asks how much of the benefit of an account placement policy
+  survives when every migration has to pass the shield.
+seen_before: >
+  Everything below was seen on the training and validation parts only: in 60
+  pilot runs on three validation windows (seeds 1 to 3, main load), learned/ideal lowered the cross-shard share by 21.2
+  points without faults and 20.8 with 10 percent silent; learned/drain by 20.8 and 20.2, with a mean latency of 2.01 s against 2.35 s and 3.37 s
+  against 4.42 s. The share committed within 30 s fell by 0.58 points without faults (0.87 in the worst window) and rose by 1.3 points
+  with silent validators; clpa/drain lost more. No violation, nothing open. The first versions of the learned policy missed the gate
+  (17 points); the order of its decisions, its reward and its ranking of the requests were changed with training and validation data only.
+  Runs of idle over 300 s in the same three windows fixed the loads below.
+  One run each was also seen of learned/drain at k = 16 (cross 71.5 percent, 95.4 percent within 30 s), of learned/drain at 17.5 with 10 percent
+  silent (55.2 and 93.2 percent) and of idle at 40 per second and shard (overloaded).
+  Known from earlier campaigns with synthetic accounts: at five migrations per second R5 refuses 39 percent of the
+  requests without faults and 57 percent with 10 percent silent validators; with lock and drain 13 and 24 percent.
+workload:
+  trace: Zenodo 4718440 (CC BY 4.0), Ethereum blocks 10,000,000 to 10,199,999, in ledger order
+  removed: failed transactions, contract creations, mining rewards, transfers to oneself
+  split_by_block: {train: 10.00-10.05 M, validation: 10.05-10.10 M, test: 10.10-10.20 M}
+  seeds: every seed is a separate window of the test part; arrivals, committees and window are the same in all arms of a seed
+  start: accounts placed by the hash of their address
+load: >
+  70 percent of the highest load per shard at which the arm "idle" keeps the 95th percentile latency below 3 s without faults, measured on the
+  validation part (three windows, loads in steps of 5). Mean 95th percentile 2.945 s at 10, 2.998 s
+  at 15 and 3.275 s at 20 transactions per second and shard, so the main load is 0.7 x 15 = 10.5. The limit of 3 s is close to the latency without
+  load, which makes this load light and easy for the shield. The whole main grid is therefore repeated at 17.5 per shard, 70 percent of the
+  highest load (25) at which the percentile stays below twice its value without load. That grid is reported without margins.
+policies:
+  idle: no request
+  clpa: label propagation with load constraint, ported from BlockEmulator (MIT licence, commit ef9d180) with its default parameters;
+    random order of the accounts drawn from the seed, and the 150 accounts with the most transfers move
+  learned: a small network (10 inputs, two layers of 32) scores pairs of account and shard. It visits the active accounts one after the
+    other, three times per round, on a tentative placement. Trained with PPO on the training part without a shield, 60 iterations at 15
+    transactions per second and shard, then frozen; three independent trainings, each used for a third of the seeds
+  poisoned: as learned, trained with the reward negated
+execution:
+  ideal: a request takes effect at once and for free, and open references follow the account. An accounting bound, not a protocol
+  drain: full shield, a busy account is locked and moves when its references are gone (primary)
+  refuse: full shield, a request for a busy account is refused and may be repeated in the next round
+  resubmit: as drain, and clients submit an aborted or expired transfer again after 1, 2, 4, 8 and 16 s, to the shards that then host the
+    accounts; its latency counts from the first submission. Compared with idle under the same clients. Added before locking
+common: k = 4, n = 64, R1 to R7 and rule V, rotation timeouts, measured delays, Jolteon at the start, epochs of 300 blocks, 600 s of load
+experiments:
+  main: idle, clpa and learned with ideal, drain and refuse, poisoned with drain, idle and learned with resubmit; 0 and 10 percent silent;
+    30 seeds (600 runs) at 10.5 per second and shard
+  high: the same grid and seeds at 17.5 (600 runs)
+  sustain: idle, learned/drain, learned/ideal at eight loads without faults, 10 seeds (240 runs), 300 s
+  scale: k = 16, idle and learned with the three modes, no faults, 10 seeds (40 runs) at 10.5
+gate_before_locking: >
+  On the validation part learned/ideal lowers the share of cross-shard transactions by at least 20 points against idle. Otherwise
+  the policy is changed with training and validation data only.
+endpoints:
+  cross: share of cross-shard transactions among the arrivals
+  latency: mean latency of committed transactions that arrive after 10 s, moves included
+  in_time: share of all transactions committed within 30 s
+  kept: (cross of idle - cross of drain) / (cross of idle - cross of ideal), ratio of means over seeds
+claims:
+  A1: no run with the shield violates a property or ends with an open transaction, reservation or migration, for any policy, poisoned included,
+    with good draws.
+  A2: there is something to keep. learned/ideal has a lower cross and a lower latency than idle, with and without faults.
+  A3: main claim. learned/drain has a lower latency than idle, without faults and with 10 percent silent (97.5 percent interval below 0 in
+    each case), and in_time falls by less than 1 point (lower limit above -1).
+  A4: kept of learned is at least 0.80 without faults and at least 0.60 with 10 percent silent (lower limits).
+  A5: clpa/drain has a lower cross than idle, with and without faults (interval below 0).
+  A6: the highest load with a 95th percentile below 3 s is higher for learned/drain than for idle (interval above 0). Loads 5, 10, ..., 40 per
+    shard; the highest load per seed is the end of the unbroken run of sustained loads from the lowest one on.
+  A7: with resubmission on both sides, learned/resubmit has a lower latency than idle/resubmit (97.5 percent interval below 0) and in_time falls by
+    less than 1 point (lower limit above -1), without faults and with 10 percent silent.
+reported_without_margin: [the grid at high load, learned against clpa, refuse against drain, poisoned against idle, k = 16, refusals and time locked, the hottest
+  100 accounts on their own, each of the three trainings on its own]
+reporting: >
+  Every arm and seed is reported. If A3 or A4 fails, the paper says that the shield costs the policy its gain and by how much. No seed is added
+  and no margin or policy changes after the first test run.
+analysis: tools/policy.py, written before the first test run

@@ -1,0 +1,223 @@
+package main
+
+import (
+	"crypto/ed25519"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"runtime"
+	"sort"
+	"sync"
+	"time"
+)
+
+func pct(a []float64, p float64) float64 {
+	if len(a) == 0 {
+		return -1
+	}
+	sort.Float64s(a)
+	return a[int(p*float64(len(a)-1))]
+}
+func mean(a []float64) float64 {
+	if len(a) == 0 {
+		return -1
+	}
+	t := 0.0
+	for _, x := range a {
+		t += x
+	}
+	return t / float64(len(a))
+}
+
+func verifyCost() float64 {
+	pk, sk, _ := ed25519.GenerateKey(nil)
+	m := make([]byte, 200)
+	sg := ed25519.Sign(sk, m)
+	best := 1.0
+	for r := 0; r < 5; r++ {
+		t := time.Now()
+		for i := 0; i < 2000; i++ {
+			ed25519.Verify(pk, m, sg)
+		}
+		if d := time.Since(t).Seconds() / 2000; d < best {
+			best = d
+		}
+	}
+	return best
+}
+
+var full = Rules{R1: true, R2: true, R3: true, R5: true, CertLock: true, LateGuard: true, Carry: true}
+
+func base() Params {
+	return Params{K: 4, N: 64, F: 0.10, Commit: "mad", Rules: full, ByzMode: "equiv", Rate: 60, Cross: 0.1, Hot: 1,
+		Accts: 2000, Batch: 400, Dur: 60, Drain: 60, XTimeout: 4}
+}
+
+func gate(n int) []Params {
+	var out []Params
+	add := func(name, attack string, f func(*Params)) {
+		for _, on := range []bool{true, false} {
+			p := base()
+			p.N, p.Attack = n, attack
+			f(&p)
+			if on {
+				p.Rules = full
+				p.Name = name + "/shield"
+			} else {
+				p.Name = name + "/removed"
+			}
+			out = append(out, p)
+		}
+	}
+	add("R1", "weak-quorum", func(p *Params) { p.Rules.R1 = false })
+	add("R2", "switch-now", func(p *Params) { p.Rules.R2 = false; p.GST = 60 })
+	add("R3", "move", func(p *Params) { p.Rules.R3 = false })
+	add("R5", "migrate", func(p *Params) { p.Rules.R5 = false })
+	add("lock", "delay-dc", func(p *Params) { p.Rules.CertLock = false; p.GST = 60 })
+	add("late", "", func(p *Params) {
+		p.Rules.LateGuard = false
+		p.Hot = 10
+		p.Cross = 0.3
+		p.Batch = 400
+		p.ByzMode = "silent"
+		p.XTimeout = 2
+	})
+	add("carry", "hide-dc", func(p *Params) { p.Rules.Carry = false; p.GST = 60 })
+	add("R5state", "havoc", func(p *Params) { p.Rules.R5Pre = true })
+	h := base()
+	h.N, h.Attack, h.Name = n, "havoc", "havoc/shield"
+	out = append(out, h)
+	h.Rules = Rules{CertLock: true, LateGuard: true, Carry: true}
+	h.Name = "havoc/none"
+	return append(out, h)
+}
+
+func commits(k int, f float64) []Params {
+	var out []Params
+	for _, c := range []string{"mad", "sbac", "ahl", "to2pc"} {
+		for _, sc := range []string{"benign", "silent", "hot", "delay", "stall"} {
+			p := base()
+			p.K, p.F, p.Commit = k, f, c
+			p.Name = c + "/" + sc
+			p.ByzMode = "silent"
+			if c == "to2pc" {
+				p.Rules.CertLock = false
+			}
+			switch sc {
+			case "benign":
+				p.F = 0
+			case "hot":
+				p.Hot = 8
+			case "delay":
+				p.Attack, p.GST = "delay-dc", 40
+			case "stall":
+				p.Attack, p.GST = "stall", 40
+			}
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func timeouts() []Params {
+	var out []Params
+	for _, p := range commits(4, 0.10) {
+		if p.Commit != "mad" || p.Name == "mad/benign" {
+			continue
+		}
+		for _, x := range []float64{2, 4, 8, 16, 32} {
+			q := p
+			q.XTimeout = x
+			q.Name = fmt.Sprintf("%s/xto%g", p.Name, x)
+			out = append(out, q)
+		}
+	}
+	return out
+}
+
+func main() {
+	exp := flag.String("exp", "gate16", "gate16, gate64, commit4, commit16, timeout4")
+	seeds := flag.Int("seeds", 3, "number of seeds")
+	first := flag.Int("first", 1, "first seed")
+	workers := flag.Int("workers", runtime.NumCPU(), "parallel runs")
+	dur := flag.Float64("dur", 0, "override of the simulated duration")
+	only := flag.String("only", "", "run only the configuration with this name")
+	out := flag.String("out", "", "JSONL output (default stdout)")
+	tvUs := flag.Float64("tv", 0, "microseconds per Ed25519 verification (0 = measure on this machine)")
+	measure := flag.Bool("measure", false, "print the verification cost in microseconds and exit")
+	flag.Parse()
+	if *measure {
+		fmt.Printf("%.1f\n", verifyCost()*1e6)
+		return
+	}
+	var ps []Params
+	switch *exp {
+	case "gate16":
+		ps = gate(16)
+	case "gate64":
+		ps = gate(64)
+	case "commit4":
+		ps = commits(4, 0.10)
+	case "commit16":
+		ps = commits(16, 0.07)
+	case "timeout4":
+		ps = timeouts()
+	default:
+		fmt.Fprintln(os.Stderr, "unknown experiment")
+		os.Exit(2)
+	}
+	tv := *tvUs / 1e6
+	if tv <= 0 {
+		tv = verifyCost()
+	}
+	w := os.Stdout
+	if *out != "" {
+		f, err := os.OpenFile(*out, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+		if err != nil {
+			panic(err)
+		}
+		defer f.Close()
+		w = f
+	}
+	jobs := make(chan Params)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	for i := 0; i < *workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for p := range jobs {
+				t0 := time.Now()
+				s := NewSim(p, tv)
+				r := s.Run()
+				span := p.Dur - 10
+				o := map[string]interface{}{"exp": *exp, "params": p, "S1": r.S1, "S2": r.S2, "S3neg": r.S3Neg, "S3diff": r.S3Diff, "unbacked": r.Unbacked,
+					"conserve": r.Conserve, "first_violation_s": r.FirstViol, "stuck": r.Stuck, "undecided": r.Undecided, "rejected": r.Rejected, "applied_cmds": r.Applied,
+					"max_byz": r.MaxByz, "blocks": r.Blocks, "timeouts": r.VChg, "cross_commit": r.CrossC, "cross_abort": r.CrossA,
+					"tps": float64(r.LocalOK+r.CrossC) / span, "lat_local_p50": pct(r.LatL, .5), "lat_cross_p50": pct(r.LatX, .5), "lat_cross_p95": pct(r.LatX, .95),
+					"lock_mean": mean(r.Lock), "lock_p50": pct(r.Lock, .5), "lock_p95": pct(r.Lock, .95), "lock_p99": pct(r.Lock, .99),
+					"xmsgs_per_tx": r.XMsgs / float64(r.CrossC+r.CrossA+1), "xbytes_per_tx": r.XBytes / float64(r.CrossC+r.CrossA+1),
+					"events": r.Events, "wall_s": time.Since(t0).Seconds(), "verify_us": tv * 1e6}
+				b, _ := json.Marshal(o)
+				mu.Lock()
+				fmt.Fprintln(w, string(b))
+				mu.Unlock()
+			}
+		}()
+	}
+	for sd := *first; sd < *first+*seeds; sd++ {
+		for _, p := range ps {
+			if *only != "" && p.Name != *only {
+				continue
+			}
+			p.Seed = uint64(sd)
+			if *dur > 0 {
+				p.Dur = *dur
+			}
+			jobs <- p
+		}
+	}
+	close(jobs)
+	wg.Wait()
+}

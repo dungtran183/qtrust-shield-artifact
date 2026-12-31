@@ -1,0 +1,40 @@
+reason: >
+  Third campaign on rule R7, with a changed design. In the second one (claims_revision_r7b.yaml, r7b/) a hostile controller that switches in every
+  block still cost 2.6 points of the share committed within 30 s, interval -5.7 to -0.3, against a margin of 5. The traces of the two worst
+  seeds (611, 624) show the cause: silent leaders alternate with responsive ones, every failed round doubles the timeout of Jolteon up to 160 s,
+  and the block that switches back to PBFT needs three responsive leaders in a row before it is final.
+design: >
+  Rotation timeouts. Round r of an instance of Jolteon has the timeout d*2^floor((r-r')/n), d = 2.5 s, where r' is the round of the last block of the
+  instance that the member has finalized. Any n+2 consecutive rounds contain three consecutive honest leaders, so one rotation of failures
+  is explained by faulty leaders and does not show that the timeout is too short. The timeout has no upper limit. PBFT and phi = 1 do not change.
+  No other schedule was tried.
+seen_before: >
+  Seeds 1 and 2 of rotahostile, rotaonset, rotaprice, rotaslow (part of rotabenign was still running), and seeds 611 and 624 of rotahostile. A first
+  version of rotaslow with a wrong share of faulty validators in its fault-free rows was discarded. None of these seeds is used below. Seen there:
+  rotation timeouts alone, without R7, already remove a large part of the loss under a hostile controller; R7 is harmful with silent
+  validators on a network with a mean delay of 1 s, because PBFT with an initial timeout of 2.5 s is then worse than Jolteon.
+experiments:
+  rotahostile: idle controller, and "switch in every block" and "all three commands, rho = 1", each in four arms - off, rota (timeouts only), r7 (R7 with
+    doubling timeouts), r7rota (both); 10 percent silent; 60 seeds, 701 to 760
+  rotabenign: the four handovers of compose with refusal, arms off, r7, r7rota, and a ledger that never switches; 30 seeds, 701 to 730
+  rotaonset: validators fall silent at 60 s while the ledger runs Jolteon; 30 seeds, 701 to 730
+  rotaprice: workload of r7price, Jolteon in four arms and PBFT, 0, 2 and 5 percent silent; 20 seeds, 701 to 720
+  rotaslow: Jolteon at the start, no controller, message delay times 3, 5 and 10, 0 and 10 percent silent, four arms; 20 seeds, 701 to 720
+  rotagate16, rotagate64: all attacks of the gates with r7rota; 30 and 10 seeds from 701
+claims:
+  K1: no violation, and nothing open at the end, in any run with r7rota and good draws.
+  K2: hostile switching - the share committed within 30 s with r7rota is within 5 points of the idle controller. This is the third campaign with this
+    margin, so the interval of the paired difference is a 98.3 percent interval (Bonferroni for three attempts), 200,000 resamples; its lower
+    limit must be above -5.
+  K3: hostile switching - r7rota commits a larger share within 30 s than r7 (95 percent interval excludes 0).
+  K4: hostile switching - R7 is still needed; r7rota aborts fewer cross-shard transactions than rota alone (95 percent interval excludes 0).
+  K5: onset, any height - the mean time until a quorum runs PBFT is shorter with r7rota than with r7 (95 percent interval excludes 0).
+  K6: benign controller, any height - r7rota is not worse than never switching in the share within 30 s (lower limit of the 95 percent
+    interval above -2 points).
+  K7: rotaprice without faults - the four arms of Jolteon have equal counts.
+reported_without_margin: >
+  "all three commands", rotaprice with faults, rotaslow, and every other cell. If R7 or the schedule is worse than the arm without it in some row of
+  rotaslow or of another experiment, the paper says so.
+reporting: >
+  The paper shows this campaign and says that it is the third one, that the first two missed the margin of K2, and by how much. If K2 fails, the
+  paper says so and claims no margin. No further schedule, seed or value of phi is tried on this question.

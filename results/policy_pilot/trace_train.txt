@@ -1,0 +1,1 @@
+blocks 10000000-10099999 lines 16351677 kept 12745856 accounts 2650423; dropped: token lines 2927163 failed 451952 creations and rewards 145007 self 81699; split block 10050000 at transaction 6353458

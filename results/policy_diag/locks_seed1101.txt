@@ -1,0 +1,8 @@
+k4/F0/learned/resubmit s1101 frozen aborts 5023 on 87 accounts, 1829 locks
+  account 5: transfers 6835, aborts 4700 (31-130 s), locks 1, sum 99 s, longest 99.4 s
+  account 4997: transfers 50, aborts 46 (212-216 s), locks 1, sum 6 s, longest 5.7 s
+  account 191: transfers 170, aborts 17 (32-68 s), locks 2, sum 11 s, longest 7.5 s
+  account 3635: transfers 166, aborts 17 (152-154 s), locks 1, sum 3 s, longest 3.5 s
+  long lock 99.4 s from 31, account 5, transfers 6835
+  long lock 8.0 s from 61, account 8, transfers 144
+  long lock 7.5 s from 61, account 6, transfers 180

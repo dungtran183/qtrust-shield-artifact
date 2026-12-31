@@ -1,0 +1,67 @@
+reason: >
+  C3 was missed: with 10 percent silent validators the latency of the learned policy behind the shield was 0.975 s lower than that of idle, but
+  the 97.5 percent interval [-2.118, +0.170] contains 0. Two of 30 windows (1208 and 1228) widen it. The diagnosis: in both, an epoch change took
+  122 to 247 s, in every arm, idle included. The epoch can close only when every cross-shard transaction is decided. The commit protocol
+  starts with a timeout of 4 s and doubles it in every view, so one transaction with five silent coordinators in a row waits 4 (2^5 - 1) = 124 s
+  and one with six 252 s. Jolteon had the same weakness, which the rotation timeouts removed; the commit protocol kept the doubling.
+  The cause lies in the substrate and not in the policy, the lock or the shield.
+change: >
+  code/cmd/qsim/cross.go. (1) The timeout of view v of the commit protocol is 4 s times 2^floor((v-1)/4): one doubling per four views, not per view.
+  (2) A member that is behind enters the higher view for which its coordinator has collected view changes of more than a third of the
+  members. The paper states this rule; the simulator applied it only to members that had not joined yet. Both are off by default (parameter xper),
+  so earlier campaigns are reproduced. Policies, networks, lock, shield, loads and all other parameters are unchanged. The view timeout of PBFT still
+  doubles in every view.
+status_of_campaign_C: >
+  Reported as measured, with C3 missed. Its runs are not pooled with the new ones. This campaign does not turn C3 into a met claim; it tests a
+  changed system.
+seen_before: >
+  All of campaigns A and C, and the runs named here, all on the validation part (blocks 10.05 to 10.10 M, main load, 10 percent silent) or on
+  synthetic accounts with seeds 1 to 20. Variants tried, in this order:
+  - one doubling per 2n views without catch-up: transactions stay open for minutes, because two shards that vote more than 4 s apart never
+    meet in a view. Rejected, and rule (2) added.
+  - one doubling per 2n views with catch-up: works on the validation windows.
+  - the same for the views of PBFT, alone and together with the commit protocol: best on the validation windows (97.5 to 98.2 percent in time), but
+    0 percent in time instead of 97 under a switch in every block at ten times the delay. With one doubling per 4 and 8 views it still lost
+    2 and 15 points there on average (4 seeds), and 38 and 53 points when the network becomes ten times slower in mid-run. Rejected.
+  - commit protocol only, one doubling per 4, 8 and 128 views: equal to each other in nearly all runs. 4 was chosen because it grows fastest.
+  - result of the chosen variant on 12 validation windows, old against new timers: idle 7.08 against 3.87 s and 90.2 against 94.8 percent in
+    time, learned/drain 4.71 against 3.18 s and 93.1 against 95.3 percent; longest epoch change 122 against 25 s. learned/drain minus idle:
+    -2.36 s with a standard deviation of 2.97 s before and -0.69 s with 0.27 s after, from -1.30 to -0.32 s. The mean gain is smaller
+    because idle also improves.
+  - three runs at high load, eight on slow networks from the start (no loss) and 34 attack runs (no violation, nothing open).
+  No run without faults and no window of the test part was seen with the new timers.
+  Known disadvantages of the chosen variant: when the network becomes ten times slower at 60 s, 16 seeds commit 78.5 percent in time against 88.9,
+  because the epoch then ends during the load and not after it; without an epoch boundary there is no loss (94.6 against 93.7, 3 seeds).
+  With a first timeout of 4 s that was not adapted to a network ten times slower, 5 seeds commit 2.7 points less.
+workload: >
+  The test part of the trace (blocks 10.10 to 10.20 M) once more, on 60 windows that no earlier run read: they start 113,205 and 339,615
+  transfers after the start of each step of 452,820, between the windows of campaigns A and C. They come from the same two weeks of the ledger, so
+  they test the change and not a new period. claims_revision_policy_fix.yaml promised that no further version of the lock or the policy
+  would be measured on the test part; both are unchanged here, but the part is used a third time.
+seeds: 1301 to 1360 (windows, committees, delays), 1301 to 1330 for synthetic accounts, attacks from 9201
+experiments:
+  main, new timers: idle, learned/ideal, learned/drain, idle/resubmit, learned/resubmit, 0 and 10 percent silent, 60 windows (600 runs);
+    clpa/ideal, clpa/drain, learned/refuse, poisoned/drain on the first 30 windows (240 runs)
+  main, old timers: idle and learned/drain, 0 and 10 percent silent, 60 windows (240 runs)
+  high: idle and learned/drain at 17.5 with 10 percent silent, 30 windows (60 runs), without claim
+  attacks: lockgate as in campaign C (40 runs); the gates of R1 to R5 with all mechanisms, n = 16 (30 seeds) and 64 (5 seeds)
+  slow networks, old and new timers, 10 percent silent, 30 seeds each: 20 times the delay; a switch in every block at 10 times the delay;
+    ten times slower from 60 s on, with and without epoch boundaries (240 runs)
+  repetition: every shielded run with new timers that ends with open work is repeated with a final phase of 7200 s
+endpoints: as in claims_revision_policy.yaml
+claims:
+  D1: no run with the new timers and the shield violates a property after good draws, attacks included, no admitted migration fails R5 when it
+    executes, and nothing is open at the latest after 7200 s.
+  D2: main claim. learned/drain has a lower latency than idle, both with the new timers, without faults and with 10 percent silent (97.5 percent
+    interval below 0 in each case), and in_time falls by less than 1 point (lower limit above -1). This is C3 for the changed system.
+  D3: the same for clients that resubmit.
+  D4: kept of learned is at least 0.80 without faults and at least 0.60 with 10 percent silent (lower limits).
+  D5: the timers help and do not harm. New against old timers, for idle and for learned/drain: with 10 percent silent a lower latency and a higher
+    in_time (intervals below and above 0); without faults latency rises by less than 0.1 s and in_time falls by less than 1 point.
+  D6: with 10 percent silent, in_time with the new timers falls by less than 2 points at 20 times the delay and under a switch in every block at ten
+    times the delay (lower limits above -2). The two cases with a network that slows down are reported without claim; a loss is expected in the
+    first.
+reporting: >
+  Every arm and seed is reported, next to campaigns A and C. If D2 fails, the paper says so and by how much. No seed is added, no margin
+  changes, and no further version of the timers, the lock or the policy is measured on the test part.
+analysis: tools/timers.py, written before the first run; it uses the statistics of tools/policy.py

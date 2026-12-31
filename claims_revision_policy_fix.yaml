@@ -1,0 +1,53 @@
+reason: >
+  Campaign A missed A1, A3 (without faults), A6 and A7. The diagnosis (results/policy_diag) found one cause of A7 in the simulator: it treated
+  every vote on an account in an unfinalized block as a reference, also when the account was locked for a migration and the vote could only be
+  an abort. The migration of a busy account was therefore postponed for up to 99 s while all its transfers aborted. R5 as the paper states
+  it is judged in the execution state and does not ask for this. The simulator is corrected; the rule is unchanged.
+change: >
+  code/cmd/qsim/shard.go, migrations(): a migration that holds the finalized lock of its account is checked in the finalized state. Lemma and
+  proof in design/PROOF_R5_LOCK.tex; Model M checks the lemma in every step (results/policy_fix/model_lock.jsonl). The old check remains as the
+  option LockStrict; with it the new program reproduces runs of campaign A exactly. Policies, networks and all parameters are unchanged.
+status_of_campaign_A: >
+  Reported as measured, with its missed claims. Its runs are not pooled with the new ones.
+seen_before: >
+  All of campaign A. The correction itself was seen on 12 windows of the validation part (main load) only. Without faults: with resubmission
+  98.93 to 100.00 percent in time and 2.23 to 2.05 s; without resubmission the loss against idle fell from 0.75 to 0.61 points on average, 1.15 in
+  the worst window, so C3 can fail again. With 10 percent silent it brought no gain over the old check (93.05 against 94.18 percent in time without,
+  95.20 against 96.51 with resubmission), because of one window with long outages that also occur without a policy. 14 attack runs were clean.
+workload: >
+  As in campaign A: the test part of the trace (blocks 10.10 to 10.20 M). The 30 windows start half a step (226,410 transfers) after
+  those of campaign A. No transfer of the new windows was read by an earlier run; the longest window has 106,840 transfers. They come from
+  the same two weeks of the ledger, so they test the correction and not a new period.
+seeds: from 1201 (windows, committees, delays); attacks from 9101
+load_policies_execution: as in claims_revision_policy.yaml (10.5 and 17.5 transactions per second and shard)
+experiments:
+  main: the 20 configurations of campaign A, plus learned/drain and learned/resubmit with the old check, 0 and 10 percent silent; 30 seeds (720 runs)
+  high: the 20 configurations at 17.5 (600 runs)
+  sustain: idle, learned/drain, learned/ideal at 5, 10, ..., 40, no faults, 10 seeds, 300 s (240 runs)
+  scale: k = 16, no faults, 10 seeds (40 runs)
+  attack: n = 16 and 64, lock and drain, epochs of 60 blocks; the controller of gate R5 and a controller that issues all commands; 10 seeds (40 runs)
+  repetition: every shielded run that ends with open work after a final phase of 900 s is repeated with 7200 s. The simulator is
+    deterministic, so the repetition is the same run continued
+endpoints: as in claims_revision_policy.yaml
+claims:
+  C1: no run with the shield, attacks included, violates a property, no admitted migration fails R5 when it executes (miss = 0), and none ends with
+    an open transaction, reservation or migration, at the latest after 7200 s, with good draws. The number of runs open after 900 s is reported.
+    Changed against A1, which allowed 900 s only; the 7 open runs of campaign A all ended within 7200 s.
+  C2: learned/ideal has a lower cross and a lower latency than idle, with and without faults.
+  C3: main claim for clients that do not resubmit. learned/drain has a lower latency than idle, without faults and with 10 percent silent (97.5
+    percent interval below 0 in each case), and in_time falls by less than 1 point (lower limit above -1).
+  C4: kept of learned is at least 0.80 without faults and at least 0.60 with 10 percent silent (lower limits).
+  C5: clpa/drain has a lower cross than idle, with and without faults (interval below 0).
+  C6: the highest sustained load is higher for learned/drain than for idle (interval above 0). A load is sustained while the 95th percentile stays
+    below 5.9 s, twice its value without load. Changed against A6, whose limit of 3 s lies at the latency without load (2.9 s); the wide limit
+    was in the analysis of campaign A, reported without margin (+8.5 [5.5, 11.0]). The result at 3 s is reported again.
+  C7: main claim for clients that resubmit. learned/resubmit has a lower latency than idle/resubmit (97.5 percent interval below 0) and in_time
+    falls by less than 1 point (lower limit above -1), without faults and with 10 percent silent.
+  C8: the correction helps where the old check hurt. Without faults and with resubmission, latency is lower and in_time is higher than with the
+    old check (intervals below and above 0). With 10 percent silent the difference is reported without a claim.
+reported_without_margin: [the grid at high load, learned against clpa, refuse against drain, poisoned against idle, k = 16, each training on its own,
+  the comparisons with idle under the old check]
+reporting: >
+  Every arm and seed is reported, next to campaign A. If C3 or C7 fails, the paper says so and by how much. No seed is added, no margin changes,
+  and no further version of the lock or the policy is measured on the test part.
+analysis: tools/policy_fix.py, written before the first run; it uses the statistics of tools/policy.py
